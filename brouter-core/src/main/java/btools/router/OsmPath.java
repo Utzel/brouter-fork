@@ -312,6 +312,58 @@ abstract class OsmPath implements OsmLinkHolder {
         sectionCost = 0.;
       }
 
+      // --- B2 curated magnet: pull a curated section's cost toward a floor RELATIVE to its own cost ---
+      // floorCost = sectionCost * magnetFloor (a fraction, NOT dist*floor): the magnet can make a way at
+      // most (1 - magnetFloor) cheaper, never below magnetFloor x what the PROFILE charges. So it respects
+      // surface — a way the profile penalises hard (unpaved on fastbike, costfactor ~10 -> floored at ~3x)
+      // stays avoided even at full strength (road is never dragged onto unpaved), while a way it likes
+      // (costfactor ~1 -> floored at 0.3x) is pulled hard. strength 0 (default) => no-op => stock-identical.
+      // Never raises cost (magnetized <= sectionCost since both factors <= 1; kept as a guard).
+      //
+      // FS5: favoriteStrength is an INDEPENDENT tier, not an addition to magnetStrength. A section
+      // whose cell is baked ★ Favorites-trust (MagnetIndex.isFavorite) uses favoriteStrength ONLY —
+      // magnetStrength has zero effect there. Every other curated section uses magnetStrength ONLY.
+      // Neither slider ever affects the other's cells, so "Curated pull off, Favorited pull max"
+      // routes through favorites alone while ignoring the rest of the curated set, and vice versa.
+      if (MagnetIndex.active() && sectionCost > 0. && (rc.magnetStrength > 0. || rc.favoriteStrength > 0.)) {
+        double magnet = MagnetIndex.weight(lon1, lat1, lon2, lat2);
+        if (magnet > 0.) {
+          double strength = MagnetIndex.isFavorite(lon1, lat1, lon2, lat2) ? rc.favoriteStrength : rc.magnetStrength;
+          if (strength > 0.) {
+            double reduced = sectionCost * (1.0 - strength * magnet);
+            double floorCost = sectionCost * rc.magnetFloor;
+            double magnetized = reduced > floorCost ? reduced : floorCost;
+            if (magnetized < sectionCost) {
+              sectionCost = magnetized;
+            }
+          }
+        }
+      }
+
+      // --- Terrain preference: scale section cost by its gradient (per-request steepnessBias in [-1,1]).
+      // bias>0 seeks climbs (penalise near-flat sections); bias<0 seeks flat (penalise steep). MULTIPLICATIVE
+      // (like the magnet) so the penalty is RELATIVE to each section's own cost — it reorders within the
+      // profile's affordable set (hillier vs flatter ways of the same surface) without overriding the
+      // profile's surface preference (a cheap trail stays cheaper than an expensive road). Only ever RAISES
+      // cost => non-negative => the cost+airdistance cutoff stays admissible (no re-track failures, unlike
+      // the magnet floor). bias 0 (default) => no-op => stock-identical. BRouter cannot REWARD steepness
+      // (negative cost breaks the search), so "seek climbs" makes the flat alternatives dearer instead —
+      // the same trick GraphHopper's average_slope rule uses.
+      if (rc.steepnessBias != 0. && dist > 0. && sectionCost > 0.) {
+        double grad = Math.abs(delta_h) / dist; // rise/run fraction (0.03 = 3%)
+        double ref = 0.03; // reference "steep" gradient (~GraphHopper average_slope 3)
+        double mult = 3.0; // penalty at full bias, as a multiple of the section's own cost; tuned empirically
+        double factor;
+        if (rc.steepnessBias > 0.) {
+          factor = grad < ref ? (ref - grad) / ref : 0.; // 1 at flat → 0 once as steep as the reference
+          factor *= rc.steepnessBias;
+        } else {
+          factor = grad > ref ? Math.min(1., (grad - ref) / ref) : 0.; // 0 below ref → 1 at 2× the reference
+          factor *= -rc.steepnessBias;
+        }
+        sectionCost *= 1.0 + factor * mult;
+      }
+
       cost += (int) sectionCost;
 
       // compute kinematic

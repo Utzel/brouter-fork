@@ -228,6 +228,18 @@ public final class RoutingContext {
   public CheapAngleMeter anglemeter = new CheapAngleMeter();
 
   public double nogoCost = 0.;
+  // B2 curated magnet — per-request strength/floor (set from request params in RouteServer);
+  // defaults come from the MagnetIndex config (system properties). 0 strength = magnet off.
+  public double magnetStrength = MagnetIndex.strength();
+  public double magnetFloor = MagnetIndex.floor();
+  // Favorites-only magnet strength (per-request, set in RouteServer) — independent of magnetStrength:
+  // applies only on cells whose baked-in trust marks them as a ★ Favorites route (MagnetIndex.isFavorite),
+  // magnetStrength applies only on the rest. No system-property default; off unless requested.
+  public double favoriteStrength = 0.;
+  // Terrain preference (per-request, set in RouteServer): >0 seeks climbs (penalise near-flat
+  // sections), <0 seeks flat (penalise steep), 0 = neutral no-op. Clamped [-1,1]. The penalty only
+  // ever ADDS cost, so the cost+airdistance cutoff stays admissible (no re-track failures).
+  public double steepnessBias = 0.;
   public boolean isEndpoint = false;
 
   public boolean shortestmatch = false;

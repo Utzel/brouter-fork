@@ -1709,7 +1709,13 @@ public class RoutingEngine extends Thread {
     OsmTrack track = null;
     double[] airDistanceCostFactors = new double[]{
       routingContext.pass1coefficient,
-      routingContext.pass2coefficient
+      // BP1: magnet-on stays pure Dijkstra (0). The search cutoff below (path.cost + raw airdistance
+      // > maxTotalCost) is inadmissible once the magnet floors per-metre cost below 1.0, so a positive
+      // pass-2 heuristic over-prunes into higher-cost routes. Off-magnet uses the profile's
+      // pass2coefficient (admissible because this profile keeps costfactor >= 1).
+      // FS5: favoriteStrength floors cost the same way on favorite cells, so it needs the same gate
+      // even when magnetStrength is 0 (e.g. Curated pull off, Favorited pull on).
+      (routingContext.magnetStrength > 0. || routingContext.favoriteStrength > 0.) ? 0. : routingContext.pass2coefficient
     };
     boolean isDirty = false;
     IllegalArgumentException dirtyMessage = null;

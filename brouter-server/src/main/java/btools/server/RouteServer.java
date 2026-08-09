@@ -25,6 +25,7 @@ import java.util.Queue;
 import java.util.StringTokenizer;
 import java.util.zip.GZIPOutputStream;
 
+import btools.router.MagnetIndex;
 import btools.router.OsmNodeNamed;
 import btools.router.OsmTrack;
 import btools.router.ProfileCache;
@@ -199,6 +200,37 @@ public class RouteServer extends Thread implements Comparable<RouteServer> {
         // already handled in readRoutingContext
         params.remove("profile");
       }
+      // FS3: pick up curated/favorite/trust edits without a restart — reload the magnet geometry if
+      // its file changed since the last request (mtime-gated; fast path is a stat + compare).
+      MagnetIndex.reloadIfChanged();
+      // B2 curated magnet — per-request strength/floor (geometry is hot-reloaded from -Dmagnet.file).
+      // strength clamped to [0,1] (negative would invert the magnet into repulsion); the floor/pass-2
+      // admissibility guard is below (BP1, magnet-aware). See docs/BROUTER-FORK.md (maps repo).
+      if (params.containsKey("magnetStrength")) {
+        double s = Double.parseDouble(params.remove("magnetStrength"));
+        rc.magnetStrength = s < 0. ? 0. : (s > 1. ? 1. : s);
+      }
+      if (params.containsKey("magnetFloor")) {
+        rc.magnetFloor = Double.parseDouble(params.remove("magnetFloor"));
+      }
+      // Favorites-only magnet strength — independent tier, same [0,1] clamp as magnetStrength.
+      // Applies only on ★ Favorites-trust cells (MagnetIndex.isFavorite); magnetStrength applies
+      // only on the rest. See OsmPath's magnet cost block for how the two combine.
+      if (params.containsKey("favoriteStrength")) {
+        double fs = Double.parseDouble(params.remove("favoriteStrength"));
+        rc.favoriteStrength = fs < 0. ? 0. : (fs > 1. ? 1. : fs);
+      }
+      // Terrain preference — bipolar, clamped [-1,1] (>0 seeks climbs, <0 seeks flat, 0 = neutral).
+      if (params.containsKey("steepnessBias")) {
+        double b = Double.parseDouble(params.remove("steepnessBias"));
+        rc.steepnessBias = b < -1. ? -1. : (b > 1. ? 1. : b);
+      }
+      // BP1/2026-07-10: the final (pass-2) A* factor is gated at point-of-use in RoutingEngine
+      // (magnet-on => 0 = plain Dijkstra; off-magnet => the profile's pass2coefficient), so no
+      // floor/pass2 clamp is needed here. And since the 07-10 relative floor, magnetFloor is a
+      // FRACTION of each section's own cost (not a per-metre factor) — comparing it against
+      // pass2coefficient would mix units. (Old absolute-floor clamp removed; provably a no-op in
+      // both magnet states: on => factor 0, off => floor unused.)
       int engineMode = 0;
       if (params.containsKey("engineMode")) {
         engineMode = Integer.parseInt(params.get("engineMode"));
