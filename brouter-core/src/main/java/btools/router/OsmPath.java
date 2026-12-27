@@ -235,6 +235,11 @@ abstract class OsmPath implements OsmLinkHolder {
         message = new MessageData();
       }
 
+      if (rc.roadBans != null && !rc.onWaypointLink && rc.roadBans.covers(lon1, lat1, lon2, lat2)) {
+        cost = -1;
+        return;
+      }
+
       int dist = rc.calcDistance(lon1, lat1, lon2, lat2);
 
       boolean stopAtEndpoint = false;

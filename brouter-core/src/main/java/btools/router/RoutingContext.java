@@ -240,6 +240,10 @@ public final class RoutingContext {
   // sections), <0 seeks flat (penalise steep), 0 = neutral no-op. Clamped [-1,1]. The penalty only
   // ever ADDS cost, so the cost+airdistance cutoff stays admissible (no re-track failures).
   public double steepnessBias = 0.;
+  // Roads this request must not ride along (null = none). Not applied on the link a waypoint sits on,
+  // so a route can still start or end on such a road. See RoadBans.
+  public RoadBans roadBans = null;
+  public boolean onWaypointLink = false;
   public boolean isEndpoint = false;
 
   public boolean shortestmatch = false;
@@ -446,6 +450,7 @@ public final class RoutingContext {
     if (keepnogopoints != null) nogopoints.addAll(keepnogopoints);
     isEndpoint = endpoint;
     this.pendingEndpoint = pendingEndpoint;
+    onWaypointLink = true;
   }
 
   public boolean checkPendingEndpoint() {
@@ -462,6 +467,7 @@ public final class RoutingContext {
     nogopoints = keepnogopoints;
     pendingEndpoint = null;
     isEndpoint = false;
+    onWaypointLink = false;
   }
 
   public int calcDistance(int lon1, int lat1, int lon2, int lat2) {

@@ -25,9 +25,13 @@ RouteServer HTTP API). This file covers only what the fork adds.
 - **Hot-reload** — the magnet geometry re-reads when its file's mtime changes (checked once per
   request), so curated / favorite / trust edits take effect with no server restart.
 
-The magnet path also gates the pass-2 A\* factor to 0 (plain Dijkstra) while a magnet is active,
-because the sub-1.0 relative cost floor would otherwise make the `cost + airdistance` cutoff
-inadmissible and over-prune into higher-cost routes.
+- **Closed roads** (`RoadBans`, `avoidRoads`) — sections that lie on the given lines can't be used.
+  Unlike a nogo line, crossings and parallel ways stay open, and a route can start or end on one.
+- **Cancelled requests stop** — a search ends when its caller closes the connection.
+
+While a magnet is active, metres can cost less than 1. The search scales its air distances by the lowest
+share the pull can leave, so the A\* estimate and the `cost + airdistance` cutoff stay admissible and the
+result is the cheapest route.
 
 ## Config
 
@@ -41,7 +45,7 @@ Server system properties:
 ```
 
 Per-request parameters (RouteServer): `magnetStrength`, `magnetFloor`, `favoriteStrength`,
-`steepnessBias` — all clamped server-side.
+`steepnessBias` — all clamped server-side — and `avoidRoads=lon,lat,lon,lat,…|…`.
 
 ## Build
 

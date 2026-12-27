@@ -45,6 +45,8 @@ public class RoutingEngine extends Thread {
   List<OsmNodeNamed> extraWaypoints = null;
   protected List<MatchedWaypoint> matchedWaypoints;
   private int linksProcessed = 0;
+  // Lowest cost per metre the magnet can produce, as a share of the profile's own (1 = magnet off).
+  private double minCostShare = 1.;
 
   private int nodeLimit; // used for target island search
   private int MAXNODES_ISLAND_CHECK = 500;
@@ -1707,15 +1709,16 @@ public class RoutingEngine extends Thread {
 
   private OsmTrack searchRoutedTrack(MatchedWaypoint startWp, MatchedWaypoint endWp, OsmTrack nearbyTrack, OsmTrack refTrack) {
     OsmTrack track = null;
+    minCostShare = 1.;
+    if (MagnetIndex.active()) {
+      double pull = Math.max(routingContext.magnetStrength * MagnetIndex.maxRegularTrust(), routingContext.favoriteStrength);
+      minCostShare = Math.max(routingContext.magnetFloor, 1. - pull);
+    }
     double[] airDistanceCostFactors = new double[]{
-      routingContext.pass1coefficient,
-      // BP1: magnet-on stays pure Dijkstra (0). The search cutoff below (path.cost + raw airdistance
-      // > maxTotalCost) is inadmissible once the magnet floors per-metre cost below 1.0, so a positive
-      // pass-2 heuristic over-prunes into higher-cost routes. Off-magnet uses the profile's
-      // pass2coefficient (admissible because this profile keeps costfactor >= 1).
-      // FS5: favoriteStrength floors cost the same way on favorite cells, so it needs the same gate
-      // even when magnetStrength is 0 (e.g. Curated pull off, Favorited pull on).
-      (routingContext.magnetStrength > 0. || routingContext.favoriteStrength > 0.) ? 0. : routingContext.pass2coefficient
+      // A greedier first pass is fine as long as a second one follows; alone it has to stay exact.
+      routingContext.pass2coefficient < 0. ? routingContext.pass1coefficient : routingContext.pass1coefficient / minCostShare,
+      // Air distances are scaled by minCostShare, so the estimate and the cutoff stay valid with the magnet on.
+      routingContext.pass2coefficient
     };
     boolean isDirty = false;
     IllegalArgumentException dirtyMessage = null;
@@ -1857,7 +1860,7 @@ public class RoutingEngine extends Thread {
 
         wp.radius = 1.5;
         OsmPath testPath = routingContext.createPath(startPath, link, null, guideTrack != null);
-        testPath.airdistance = endPos == null ? 0 : nextNode.calcDistance(endPos);
+        testPath.airdistance = endPos == null ? 0 : (int) (nextNode.calcDistance(endPos) * minCostShare);
         if (wp.radius < minradius) {
           bestPath = testPath;
           minradius = wp.radius;
@@ -2142,12 +2145,13 @@ public class RoutingEngine extends Thread {
 
         // recheck cutoff before doing expensive stuff
         int addDiff = 100;
-        if (path.cost + path.airdistance > maxTotalCost + addDiff) {
+        if (guideTrack == null && path.cost + path.airdistance > maxTotalCost + addDiff) {
           continue;
         }
 
         nodesCache.nodesMap.currentMaxCost = maxTotalCost;
         nodesCache.nodesMap.currentPathCost = path.cost;
+        nodesCache.nodesMap.minCostShare = minCostShare;
         nodesCache.nodesMap.destination = endPos;
 
         routingContext.firstPrePath = null;
@@ -2233,11 +2237,11 @@ public class RoutingEngine extends Thread {
             }
           }
           if (bestPath != null) {
-            bestPath.airdistance = isFinalLink ? 0 : nextNode.calcDistance(endPos);
+            bestPath.airdistance = isFinalLink ? 0 : (int) (nextNode.calcDistance(endPos) * minCostShare);
 
             boolean inRadius = boundary == null || boundary.isInBoundary(nextNode, bestPath.cost);
 
-            if (inRadius && (isFinalLink || bestPath.cost + bestPath.airdistance <= (lastAirDistanceCostFactor != 0. ? maxTotalCost * lastAirDistanceCostFactor : maxTotalCost) + addDiff)) {
+            if (inRadius && (isFinalLink || guideTrack != null || bestPath.cost + bestPath.airdistance <= (lastAirDistanceCostFactor != 0. ? maxTotalCost * lastAirDistanceCostFactor : maxTotalCost) + addDiff)) {
               // add only if this may beat an existing path for that link
               OsmLinkHolder dominator = link.getFirstLinkHolder(currentNode);
               while (dominator != null) {

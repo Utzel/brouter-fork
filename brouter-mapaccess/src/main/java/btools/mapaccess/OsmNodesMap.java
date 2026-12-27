@@ -27,6 +27,7 @@ public final class OsmNodesMap {
 
   public OsmNode destination;
   public int currentPathCost;
+  public double minCostShare = 1.; // see RoutingEngine: below 1 only with the magnet on
   public int currentMaxCost = 1000000000;
 
   public OsmNode endNode1;
@@ -196,7 +197,7 @@ public final class OsmNodesMap {
         }
       }
       if (destination != null && currentMaxCost < 1000000000) {
-        int distance = n.calcDistance(destination);
+        int distance = (int) (n.calcDistance(destination) * minCostShare);
         if (distance > currentMaxCost - currentPathCost + 100) {
           n.vanish();
         }

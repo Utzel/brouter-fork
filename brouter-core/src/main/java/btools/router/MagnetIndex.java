@@ -170,7 +170,12 @@ public final class MagnetIndex {
       }
     }
     int cells = 0;
-    for (byte b : tr) if (b != 0) cells++;
+    int mr = 0;
+    for (byte b : tr) {
+      if (b != 0) cells++;
+      if (b < 100 && b > mr) mr = b;
+    }
+    maxRegular = mr / 100.;
     System.out.println("MagnetIndex ACTIVE (dense-array): " + cells + " curated cells in " + w + "x" + h
       + " grid, cellx=" + cellx + " celly=" + celly + " units, strength=" + strength + " radius=" + radiusM + " floor=" + floor + " dirTol=" + dirTolerance);
     return new Grid(cellx, celly, bcx, bcy, w, h, tr, br);
@@ -242,5 +247,13 @@ public final class MagnetIndex {
     double[] sc = CheapRuler.getLonLatToMeterScales(mlat);
     double sectBrg = Math.toDegrees(Math.atan2((lon2 - lon1) * sc[0], (lat2 - lat1) * sc[1]));
     return angleDiff(sectBrg, cellBrg) <= dirTolerance;
+  }
+
+  // No initialiser: it would run after the static block and reset the loaded value.
+  private static volatile double maxRegular;
+
+  /** Highest trust among cells that are not favorites. */
+  public static double maxRegularTrust() {
+    return maxRegular;
   }
 }

@@ -5,6 +5,7 @@ import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.UnsupportedEncodingException;
@@ -29,6 +30,7 @@ import btools.router.MagnetIndex;
 import btools.router.OsmNodeNamed;
 import btools.router.OsmTrack;
 import btools.router.ProfileCache;
+import btools.router.RoadBans;
 import btools.router.RoutingContext;
 import btools.router.RoutingEngine;
 import btools.router.RoutingParamCollector;
@@ -225,6 +227,9 @@ public class RouteServer extends Thread implements Comparable<RouteServer> {
         double b = Double.parseDouble(params.remove("steepnessBias"));
         rc.steepnessBias = b < -1. ? -1. : (b > 1. ? 1. : b);
       }
+      if (params.containsKey("avoidRoads")) {
+        rc.roadBans = RoadBans.parse(params.remove("avoidRoads"));
+      }
       // BP1/2026-07-10: the final (pass-2) A* factor is gated at point-of-use in RoutingEngine
       // (magnet-on => 0 = plain Dijkstra; off-magnet => the profile's pass2coefficient), so no
       // floor/pass2 clamp is needed here. And since the 07-10 relative floor, magnetFloor is a
@@ -239,6 +244,7 @@ public class RouteServer extends Thread implements Comparable<RouteServer> {
 
       cr = new RoutingEngine(null, null, serviceContext.segmentDir, wplist, rc, engineMode);
       cr.quite = true;
+      stopWhenCallerLeaves(cr);
       cr.doRun(maxRunningTime);
 
       if (cr.getErrorMessage() != null) {
@@ -284,7 +290,8 @@ public class RouteServer extends Thread implements Comparable<RouteServer> {
       } catch (IOException _ignore) {
       }
       System.out.println("RouteServer got exception (will continue): " + e);
-      e.printStackTrace();
+      // a caller that hung up is no error worth a stack trace
+      if (!(e instanceof IOException)) e.printStackTrace();
     } finally {
       cr = null;
       if (br != null)
@@ -308,10 +315,34 @@ public class RouteServer extends Thread implements Comparable<RouteServer> {
       }
       long t = System.currentTimeMillis();
       long ms = t - starttime;
-      System.out.println(formattedTimeStamp(t) + sessionInfo + " ip=" + sIp + " ms=" + ms + " -> " + getline);
+      System.out.println(formattedTimeStamp(t) + sessionInfo + " ip=" + sIp + " ms=" + ms + " -> " + shortened(getline));
     }
   }
 
+
+  /** A list of banned roads makes the request line tens of kilobytes long. */
+  private static String shortened(String line) {
+    return line == null || line.length() <= 1000 ? line : line.substring(0, 1000) + "...";
+  }
+
+  /**
+   * Stop the search once the caller has closed the connection: nobody would read the answer, and until
+   * then the search takes its core from the next one. After the request nothing more arrives, so the
+   * read returns (or fails) exactly when the connection ends, also when we end it ourselves.
+   */
+  private void stopWhenCallerLeaves(RoutingEngine engine) {
+    Thread watch = new Thread(() -> {
+      try {
+        InputStream in = clientSocket.getInputStream();
+        while (in.read() >= 0) ;
+      } catch (IOException e) {
+        // connection reset by the caller, or closed by run() after the answer
+      }
+      engine.terminate();
+    }, "caller-watch");
+    watch.setDaemon(true);
+    watch.start();
+  }
 
   public static void main(String[] args) throws Exception {
     System.out.println("BRouter " + OsmTrack.version + " / " + OsmTrack.versionDate);
