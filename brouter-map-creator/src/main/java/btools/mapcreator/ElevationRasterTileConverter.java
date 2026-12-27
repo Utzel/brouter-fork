@@ -31,7 +31,6 @@ public class ElevationRasterTileConverter {
   private static final int HGT_1ASEC_ROWS = 3601; // 1 arc second resolution (30m)
   private static final int SRTM3_ROW_LENGTH = 1200; // number of elevation values per line
   private static final int SRTM1_ROW_LENGTH = 3600;
-  private static final boolean SRTM_NO_ZERO = true;
 
   private int NROWS;
   private int NCOLS;
@@ -64,8 +63,8 @@ public class ElevationRasterTileConverter {
     if (args.length == 3 || args.length == 4 || args.length == 5) {
       String filename90 = args[0];
       if ("all".equals(filename90)) {
-        //if (DEBUG)
-        System.out.println("raster convert all ");
+        if (DEBUG)
+          System.out.println("raster convert all ");
         new ElevationRasterTileConverter().doConvertAll(args[1], args[2], (args.length > 3 ? args[3] : null), (args.length == 5 ? args[4] : null));
         return;
       }
@@ -83,8 +82,8 @@ public class ElevationRasterTileConverter {
         row_length = (Integer.parseInt(args[3]) == 1 ? SRTM1_ROW_LENGTH : SRTM3_ROW_LENGTH);
         fallbackdir = (args.length == 5 ? args[4] : null);
       }
-      //if (DEBUG)
-      System.out.println("raster convert " + ilon_base + " " + ilat_base + " from " + srtmLonIdx + " " + srtmLatIdx + " f: " + filename90 + " rowl " + row_length);
+      if (DEBUG)
+        System.out.println("raster convert " + ilon_base + " " + ilat_base + " from " + srtmLonIdx + " " + srtmLatIdx + " f: " + filename90 + " rowl " + row_length);
 
       new ElevationRasterTileConverter().doConvert(args[1], ilon_base, ilat_base, args[2] + "/" + filename30, row_length, fallbackdir);
     } else {
@@ -402,15 +401,6 @@ public class ElevationRasterTileConverter {
               }
             }
 
-          }
-        }
-      }
-
-      // post fill zero
-      if (SRTM_NO_ZERO) {
-        for (int row = 0; row < NROWS; row++) {
-          for (int col = 0; col < NCOLS; col++) {
-            if (imagePixels[row * NCOLS + col] == 0) imagePixels[row * NCOLS + col] = NODATA;
           }
         }
       }

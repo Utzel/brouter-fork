@@ -25,13 +25,12 @@ documentation of the BRouter Android app in
 ### Android with Locus
 
 You can use BRouter as the offline routing engine for [Locus
-Map](https://www.locusmap.eu/) on your Android device. This is currently the
+Map](https://www.locusmap.app/) on your Android device. This is currently the
 most featureful and maintained solutions for using BRouter on your Android
 device.
 
 A full documentation on how to set this up is available at
-[https://www.locusmap.eu/locus-map-can-navigate-offline/](https://www.locusmap.eu/locus-map-can-navigate-offline/).
-
+[https://www.locusmap.app/locus-map-can-navigate-offline/](https://www.locusmap.app/locus-map-can-navigate-offline/).
 
 ### Android with OSMAnd
 
@@ -100,6 +99,12 @@ Segments files from the whole planet are generated weekly at
 You can download one or more segments files, covering the area of the planet
 you want to route, into the `misc/segments4` directory.
 
+Please use the sync client like this:
+```
+> java -jar brouter-sync.jar ./segments4 ./profiles2 all
+```
+For more please have a [look here](https://github.com/abrensch/brouter/blob/master/docs/users/download_segments.md).
+
 #### Generate your own segments files
 
 You can also generate the segments files you need directly from a planet dump
@@ -160,7 +165,29 @@ Example log output:
 
 ## BRouter with Docker
 
-To build the Docker image run (in the project's top level directory):
+A ready image for amd64 and arm64 is published at `ghcr.io/abrensch/brouter`. The tag `latest`
+points to the newest release, a tag such as `v1.7.10` to that release, `nightly` to the daily
+build of master. The container runs as user 1000 and starts `server.sh`, which reads these
+variables:
+
+| Variable      | Default                                                                | Meaning                             |
+| ------------- | ---------------------------------------------------------------------- | ----------------------------------- |
+| `JAVA_OPTS`   | `-Xmx128M -Xms128M -Xmn8M -DmaxRunningTime=300 -DuseRFCMimeType=false` | JVM options and the request timeout |
+| `MAXTHREADS`  | `1`                                                                    | Requests the server handles at once |
+| `PORT`        | `17777`                                                                | Listen port                         |
+| `BINDADDRESS` | all interfaces                                                         | Listen address                      |
+
+```
+docker run --rm \
+  -v ./misc/scripts/segments4:/segments4 \
+  -p 17777:17777 \
+  -e MAXTHREADS=4 \
+  -e JAVA_OPTS="-Xmx512M -DmaxRunningTime=300" \
+  --name brouter \
+  ghcr.io/abrensch/brouter:latest
+```
+
+To build the Docker image yourself run (in the project's top level directory):
 
 ```
 docker build -t brouter .
@@ -194,6 +221,9 @@ docker run --rm \
 
 More documentation is available in the [`docs`](docs) folder.
 
+## Contributing
+
+Please read the [developer guide](docs/developers/developer_guide.md)
 
 ## Related Projects
 

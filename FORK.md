@@ -1,7 +1,7 @@
 # BRouter — magnet fork
 
 A fork of [BRouter](https://github.com/abrensch/brouter) that adds **per-request curated-geometry
-magnetism** plus a couple of routing-preference hooks, on top of upstream **v1.7.9**. Everything is
+magnetism** plus a couple of routing-preference hooks, on top of upstream **v1.7.11**. Everything is
 off by default: with no magnet file configured and default request params, routes are byte-identical
 to stock BRouter.
 
